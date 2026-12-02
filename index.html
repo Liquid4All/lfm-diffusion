@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LFM Block Diffusion</title>
+<meta name="description" content="From Autoregression to Block Diffusion: adapting LFM2.5 into a uniform-state block-diffusion language model with a fused-kernel serving stack.">
+<style>
+:root{--bg:#ffffff;--fg:#1f1f1f;--muted:#5d5d5d;--card:#f5f5f5;--line:#e2e2e2;--accent:#b34fd8;--accent-soft:#f6e6fe;--band:#444444;--band-fg:#ffffff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#161616;--fg:#ececec;--muted:#a8a8a8;--card:#222222;--line:#333333;--accent:#e284fe;--accent-soft:#2e2233;--band:#2a2a2a;--band-fg:#ffffff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+header{background:var(--band);color:var(--band-fg);padding:44px 16px 36px;border-bottom:6px solid #e284fe}
+.wrap{max-width:960px;margin:0 auto;padding:0 16px}
+header .wrap{padding:0}
+.logo{height:34px;margin-bottom:18px}
+h1{font-size:clamp(26px,4.2vw,40px);line-height:1.2;margin:0 0 14px;font-weight:700}
+.authors{color:#e284fe;font-size:18px;margin:0 0 4px}
+.venue{color:#d6d6d6;font-size:15px;margin:0}
+.buttons{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}
+.btn{display:inline-block;padding:9px 18px;border-radius:999px;border:1px solid #e284fe;color:#fff;text-decoration:none;font-weight:600;font-size:15px}
+.btn:hover{background:#e284fe;color:#222}
+.btn.soon{border-style:dashed;opacity:.75;cursor:default}
+.btn.soon:hover{background:none;color:#fff}
+main{padding:12px 0 56px}
+section{margin-top:40px}
+h2{font-size:24px;margin:0 0 12px;padding-bottom:6px;border-bottom:2px solid var(--line)}
+.tldr{background:var(--accent-soft);border-left:5px solid var(--accent);padding:16px 20px;border-radius:6px;font-size:18px}
+figure{margin:18px 0 0}
+figure img{width:100%;height:auto;background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px}
+figcaption{color:var(--muted);font-size:14px;margin-top:6px}
+.table-scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;min-width:620px}
+th,td{padding:7px 10px;text-align:center;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+thead th{background:var(--band);color:#fff;font-weight:600}
+td.hl,th.hl{background:var(--accent-soft)}
+thead th.hl{background:#5a3a66}
+tr.params td{font-weight:600;color:var(--muted)}
+.models{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.card h3{margin:0 0 6px;font-size:18px}
+.card p{margin:0 0 10px;color:var(--muted);font-size:15px}
+.card a{color:var(--accent);font-weight:600;text-decoration:none}
+.tag{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--accent);margin-bottom:6px}
+pre{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;overflow-x:auto;font-size:13.5px;line-height:1.45}
+a{color:var(--accent)}
+footer{border-top:1px solid var(--line);color:var(--muted);font-size:14px;padding:20px 0 40px}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <img class="logo" src="assets/liquid-logo.png" alt="Liquid AI">
+    <h1>From Autoregression to Block Diffusion: Adapting Language Models for Efficient Parallel Decoding</h1>
+    <p class="authors">Rouzbeh Amin Tafreshi · Jack Fan · Edoardo Mosca · Mathias Lechner · Alexander Amini</p>
+    <p class="venue">NeurIPS 2026 Workshop</p>
+    <div class="buttons">
+      <a class="btn" href="https://github.com/Liquid4All/lfm-diffusion">Code</a>
+      <a class="btn" href="https://github.com/Liquid4All/sglang-diffusion-lfm">SGLang serving</a>
+      <span class="btn soon" title="Weights are being released">Weights · coming soon</span>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <section>
+    <p class="tldr">We convert LFM2.5-350M, a hybrid convolution–attention model, into a uniform-state block-diffusion model. At 8 denoising steps per 32-token block it decodes nearly 4× faster than autoregression (H100, batch size 1) while closely matching its autoregressive source on most benchmarks.</p>
+  </section>
+
+  <section>
+    <h2>Models</h2>
+    <div class="models">
+      <div class="card">
+        <span class="tag">Experimental</span>
+        <h3>LFM2.5-350M-Diffusion</h3>
+        <p>Block-diffusion LFM2.5-350M from this paper: 32-token blocks, 4 to 32 denoising steps per block.</p>
+        <p>Weights on Hugging Face: coming soon. Inference code and decoding presets are already in the <a href="https://github.com/Liquid4All/lfm-diffusion">repository</a>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Method</h2>
+    <p>Two-stream training puts a clean copy of the sequence next to its noised copy, so every 32-token block is denoised at its own noise level in a single forward pass. The clean stream is token-causal, supplies keys, values and short-convolution state to the noised blocks, and carries a next-token loss, the largest single quality gain in our ablations.</p>
+    <figure><img src="assets/two_stream.png" alt="Two-stream block-diffusion training schematic"><figcaption>Left: pretraining, with every block at its own noise level. Right: supervised fine-tuning, with the block grid anchored to the answer.</figcaption></figure>
+    <figure><img src="assets/ablation_bars.png" alt="Ablation results" style="max-width:560px"><figcaption>Single-variable 2B-token ablations from the same autoregressive checkpoint (free-form accuracy).</figcaption></figure>
+  </section>
+
+  <section>
+    <h2>Results</h2>
+    <div class="table-scroll">
+    <table>
+      <thead><tr><th>Benchmark</th><th>Ours · 32 steps</th><th class="hl">Ours · 8 steps</th><th>Ours · 4 steps</th><th>LFM2.5-350M</th><th>Granite H-350M</th><th>Qwen3.5-0.8B</th><th>Granite H-1B</th></tr></thead>
+      <tbody>
+        <tr class="params"><td>Parameters</td><td colspan="3">354M</td><td>354M</td><td>340M</td><td>873M</td><td>1.46B</td></tr>
+        <tr><td>GPQA Diamond</td><td>32.8</td><td class="hl"><b>32.5</b></td><td>32.8</td><td>29.8</td><td>23.7</td><td>23.8</td><td>22.9</td></tr>
+        <tr><td>MMLU-Pro</td><td>18.6</td><td class="hl">19.6</td><td>17.6</td><td>21.8</td><td>10.8</td><td>40.6</td><td>23.6</td></tr>
+        <tr><td>CaseReportBench</td><td>45.5</td><td class="hl">37.2</td><td>13.3</td><td>37.6</td><td>30.2</td><td>36.5</td><td>35.4</td></tr>
+        <tr><td>IFEval</td><td>81.1</td><td class="hl">75.7</td><td>69.0</td><td>77.2</td><td>59.9</td><td>64.0</td><td>77.9</td></tr>
+        <tr><td>Multi-IF</td><td>50.1</td><td class="hl"><b>46.7</b></td><td>40.3</td><td>45.3</td><td>26.9</td><td>41.0</td><td>47.5</td></tr>
+        <tr><td>IFBench</td><td>34.1</td><td class="hl">33.6</td><td>32.3</td><td>38.3</td><td>19.3</td><td>23.6</td><td>25.5</td></tr>
+        <tr><td>BFCL v4</td><td>18.7</td><td class="hl">17.4</td><td>14.4</td><td>22.0</td><td>13.2</td><td>20.0</td><td>27.9</td></tr>
+        <tr><td>BFCL v3</td><td>38.1</td><td class="hl">35.2</td><td>29.8</td><td>44.4</td><td>27.5</td><td>38.2</td><td>49.5</td></tr>
+        <tr><td>τ²-Bench Telecom</td><td>12.3</td><td class="hl">11.4</td><td>10.5</td><td>13.2</td><td>4.4</td><td>61.4</td><td>14.9</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p style="color:var(--muted);font-size:14px">Steps: denoising steps per 32-token block. Bold: at or above the autoregressive source. All models re-run by us in non-thinking mode.</p>
+    <figure><img src="assets/fig_serving.png" alt="Decoding throughput on an H100"><figcaption>Decoding on an H100. Left: batch-1 decode throughput against tokens emitted per denoising step. Right: aggregate throughput against concurrent requests.</figcaption></figure>
+  </section>
+
+  <section>
+    <h2>Citation</h2>
+<pre>@inproceedings{tafreshi2026blockdiffusion,
+  title     = {From Autoregression to Block Diffusion: Adapting Language Models for Efficient Parallel Decoding},
+  author    = {Amin Tafreshi, Rouzbeh and Fan, Jack and Mosca, Edoardo and Lechner, Mathias and Amini, Alexander},
+  booktitle = {NeurIPS 2026 Workshop},
+  year      = {2026}
+}</pre>
+  </section>
+</main>
+<footer><div class="wrap">© 2026 Liquid AI · <a href="https://github.com/Liquid4All/lfm-diffusion">github.com/Liquid4All/lfm-diffusion</a></div></footer>
+</body>
+</html>
